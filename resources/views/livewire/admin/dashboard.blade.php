@@ -1,0 +1,54 @@
+<div>
+    <h1 class="mb-6 text-2xl font-bold">Tableau de bord administrateur</h1>
+
+    <div class="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="card p-5"><p class="text-sm text-gray-500">Projets totaux</p><p class="mt-2 text-3xl font-semibold">{{ $stats['total_projects'] }}</p></div>
+        <div class="card p-5"><p class="text-sm text-gray-500">En cours</p><p class="mt-2 text-3xl font-semibold text-blue-600">{{ $stats['projects_in_progress'] }}</p></div>
+        <div class="card p-5"><p class="text-sm text-gray-500">Validés</p><p class="mt-2 text-3xl font-semibold text-emerald-600">{{ $stats['projects_validated'] }}</p></div>
+        <div class="card p-5"><p class="text-sm text-gray-500">Livrés</p><p class="mt-2 text-3xl font-semibold text-green-600">{{ $stats['projects_delivered'] }}</p></div>
+    </div>
+
+    <div class="grid gap-6 lg:grid-cols-2">
+        <div class="card p-6">
+            <h2 class="mb-4 text-lg font-semibold">Répartition par statut</h2>
+            <div class="space-y-2 text-sm">
+                @foreach($statusBreakdown as $row)
+                    <div class="flex items-center justify-between">
+                        <span class="badge bg-{{ $row['color'] }}-100 text-{{ $row['color'] }}-800">{{ $row['status'] }}</span>
+                        <span class="font-medium">{{ $row['count'] }}</span>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+
+        <div class="card p-6">
+            <h2 class="mb-4 text-lg font-semibold">Utilisateurs par rôle</h2>
+            <ul class="space-y-2 text-sm">
+                @foreach($stats['role_breakdown'] as $role => $count)
+                    <li class="flex justify-between"><span>{{ $role }}</span><span class="font-medium">{{ $count }}</span></li>
+                @endforeach
+            </ul>
+            <p class="mt-4 text-xs text-gray-500">Utilisateurs actifs : <strong>{{ $stats['active_users'] }}</strong></p>
+        </div>
+    </div>
+
+    <div class="mt-8 card p-6">
+        <h2 class="mb-4 text-lg font-semibold">Derniers projets</h2>
+        <table class="min-w-full text-sm">
+            <thead class="bg-gray-50 text-xs uppercase text-gray-500">
+                <tr><th class="px-3 py-2 text-left">Projet</th><th class="px-3 py-2 text-left">Type</th><th class="px-3 py-2 text-left">Statut</th><th class="px-3 py-2 text-left">Chargé</th><th class="px-3 py-2 text-left">Créé</th></tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100">
+                @foreach($recentProjects as $p)
+                    <tr>
+                        <td class="px-3 py-2">{{ $p->name }}</td>
+                        <td class="px-3 py-2">{{ $p->type?->label }}</td>
+                        <td class="px-3 py-2"><span class="badge bg-{{ $p->status->color() }}-100 text-{{ $p->status->color() }}-800">{{ $p->status->label() }}</span></td>
+                        <td class="px-3 py-2">{{ $p->projectManager?->full_name ?? '—' }}</td>
+                        <td class="px-3 py-2 text-gray-500">{{ $p->created_at->format('d/m/Y') }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    </div>
+</div>
