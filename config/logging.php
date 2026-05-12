@@ -6,7 +6,12 @@ use Monolog\Processor\PsrLogMessageProcessor;
 
 return [
     'default'    => env('LOG_CHANNEL', 'stack'),
-    'deprecations' => ['channel' => env('LOG_DEPRECATIONS_CHANNEL', 'null'), 'trace' => env('LOG_DEPRECATIONS_TRACE', false)],
+    // ?? plutôt que valeur par défaut env() : couvre le cas LOG_DEPRECATIONS_CHANNEL=null
+    // qui est converti en null PHP par Laravel et casse LogManager en PHP 8.x.
+    'deprecations' => [
+        'channel' => env('LOG_DEPRECATIONS_CHANNEL') ?? 'null',
+        'trace'   => env('LOG_DEPRECATIONS_TRACE', false),
+    ],
 
     'channels' => [
         'stack'   => ['driver' => 'stack', 'channels' => explode(',', env('LOG_STACK', 'single')), 'ignore_exceptions' => false],

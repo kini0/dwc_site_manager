@@ -5,6 +5,7 @@ namespace App\Livewire\Client\Company;
 use App\Models\Company;
 use App\Models\Director;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -40,6 +41,15 @@ class CompanyWizard extends Component
     public ?string $phone_landline = null;
     public string $phone_mobile = '';
 
+    /** Champs appartenant à chaque étape — sert à savoir où sauter en cas d'erreur. */
+    private array $stepFields = [
+        1 => ['legal_name', 'legal_form', 'siret', 'hq_address',
+              'commercial_contact.name', 'commercial_contact.email', 'commercial_contact.phone',
+              'payment_method', 'billing_frequency'],
+        2 => ['civility', 'director_first_name', 'director_last_name',
+              'birth_date', 'director_email', 'phone_mobile'],
+    ];
+
     public function mount(): void
     {
         $existing = auth()->user()->companies()->with('director')->first();
@@ -70,14 +80,6 @@ class CompanyWizard extends Component
         }
     }
 
-    /**
-     * Auto-save sur changement (sauvegarde en draft).
-     */
-    public function updated($name, $value): void
-    {
-        $this->autosave();
-    }
-
     public function rules(): array
     {
         return [
@@ -100,6 +102,18 @@ class CompanyWizard extends Component
         ];
     }
 
+    public function messages(): array
+    {
+        return [
+            'commercial_contact.name.required'  => "Le nom du contact commercial est obligatoire.",
+            'commercial_contact.email.required' => "L'e-mail du contact commercial est obligatoire.",
+            'commercial_contact.email.email'    => "L'e-mail du contact commercial doit être valide.",
+            'commercial_contact.phone.required' => "Le téléphone du contact commercial est obligatoire.",
+            'siret.size'    => "Le SIRET doit faire exactement 14 chiffres.",
+            'birth_date.required' => "La date de naissance du dirigeant est obligatoire.",
+        ];
+    }
+
     public function nextStep(): void
     {
         $this->step = min($this->step + 1, $this->totalSteps);
@@ -112,80 +126,65 @@ class CompanyWizard extends Component
 
     public function save(): void
     {
-        $this->validate();
-
-        DB::transaction(function () {
-            $company = Company::updateOrCreate(
-                ['id' => $this->companyId],
-                [
-                    'owner_user_id'           => auth()->id(),
-                    'legal_name'              => $this->legal_name,
-                    'trade_name'              => $this->trade_name,
-                    'legal_form'              => $this->legal_form,
-                    'siret'                   => $this->siret,
-                    'hq_address'              => $this->hq_address,
-                    'billing_address'         => $this->billing_address,
-                    'commercial_contact'      => $this->commercial_contact,
-                    'accounting_contact'      => $this->accounting_contact,
-                    'secretariat_contact'     => $this->secretariat_contact,
-                    'payment_method'          => $this->payment_method,
-                    'billing_frequency'       => $this->billing_frequency,
-                    'billing_frequency_other' => $this->billing_frequency_other,
-                ]
-            );
-
-            Director::updateOrCreate(
-                ['company_id' => $company->id],
-                [
-                    'civility'       => $this->civility,
-                    'first_name'     => $this->director_first_name,
-                    'last_name'      => $this->director_last_name,
-                    'birth_date'     => $this->birth_date,
-                    'email'          => $this->director_email,
-                    'phone_landline' => $this->phone_landline,
-                    'phone_mobile'   => $this->phone_mobile,
-                ]
-            );
-
-            $this->companyId = $company->id;
-        });
-
-        session()->flash('success', "Fiche entreprise enregistrée avec succès.");
-        $this->redirect(route('client.dashboard'), navigate: true);
-    }
-
-    /**
-     * Sauvegarde silencieuse (draft) sans validation lourde.
-     */
-    private function autosave(): void
-    {
-        if (! $this->legal_name || ! $this->siret) {
-            return;
+        try {
+            $this->validate();
+        } catch (ValidationException $e) {
+            // Sauter sur la section qui contient la première erreur, pour la rendre visible.
+            $firstErrorKey = array_key_first($e->errors());
+            foreach ($this->stepFields as $stepNumber => $fields) {
+                if (in_array($firstErrorKey, $fields, true)) {
+                    $this->step = $stepNumber;
+                    break;
+                }
+            }
+            // Re-throw pour que Livewire affiche les erreurs.
+            throw $e;
         }
 
         try {
-            $company = Company::updateOrCreate(
-                ['id' => $this->companyId],
-                [
-                    'owner_user_id'           => auth()->id(),
-                    'legal_name'              => $this->legal_name,
-                    'trade_name'              => $this->trade_name,
-                    'legal_form'              => $this->legal_form,
-                    'siret'                   => $this->siret,
-                    'hq_address'              => $this->hq_address ?: ' ',
-                    'billing_address'         => $this->billing_address,
-                    'commercial_contact'      => $this->commercial_contact,
-                    'accounting_contact'      => $this->accounting_contact,
-                    'secretariat_contact'     => $this->secretariat_contact,
-                    'payment_method'          => $this->payment_method ?: 'virement',
-                    'billing_frequency'       => $this->billing_frequency ?: 'monthly',
-                    'billing_frequency_other' => $this->billing_frequency_other,
-                ]
-            );
-            $this->companyId = $company->id;
+            DB::transaction(function () {
+                $company = Company::updateOrCreate(
+                    ['id' => $this->companyId],
+                    [
+                        'owner_user_id'           => auth()->id(),
+                        'legal_name'              => $this->legal_name,
+                        'trade_name'              => $this->trade_name,
+                        'legal_form'              => $this->legal_form,
+                        'siret'                   => $this->siret,
+                        'hq_address'              => $this->hq_address,
+                        'billing_address'         => $this->billing_address,
+                        'commercial_contact'      => $this->commercial_contact,
+                        'accounting_contact'      => $this->accounting_contact,
+                        'secretariat_contact'     => $this->secretariat_contact,
+                        'payment_method'          => $this->payment_method,
+                        'billing_frequency'       => $this->billing_frequency,
+                        'billing_frequency_other' => $this->billing_frequency_other,
+                    ]
+                );
+
+                Director::updateOrCreate(
+                    ['company_id' => $company->id],
+                    [
+                        'civility'       => $this->civility,
+                        'first_name'     => $this->director_first_name,
+                        'last_name'      => $this->director_last_name,
+                        'birth_date'     => $this->birth_date,
+                        'email'          => $this->director_email,
+                        'phone_landline' => $this->phone_landline,
+                        'phone_mobile'   => $this->phone_mobile,
+                    ]
+                );
+
+                $this->companyId = $company->id;
+            });
         } catch (\Throwable $e) {
-            // silencieux — l'auto-save ne doit pas casser l'UX
+            // Surface l'erreur réelle au lieu d'un échec silencieux.
+            $this->addError('save_error', "Erreur lors de l'enregistrement : " . $e->getMessage());
+            return;
         }
+
+        session()->flash('success', "Fiche entreprise enregistrée avec succès.");
+        $this->redirect(route('client.dashboard'), navigate: true);
     }
 
     public function render()

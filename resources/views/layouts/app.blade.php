@@ -26,6 +26,16 @@
                         {{ session('status') }}
                     </div>
                 @endif
+                @if (session('warning'))
+                    <div class="mb-4 rounded-md bg-amber-50 p-3 text-sm text-amber-800 ring-1 ring-amber-200">
+                        {{ session('warning') }}
+                    </div>
+                @endif
+                @if (session('error'))
+                    <div class="mb-4 rounded-md bg-red-50 p-3 text-sm text-red-800 ring-1 ring-red-200">
+                        {{ session('error') }}
+                    </div>
+                @endif
 
                 {{ $slot ?? '' }}
                 @yield('content')
