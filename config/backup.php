@@ -20,7 +20,9 @@ return [
         'database_dump_compressor'    => null,
         'database_dump_file_extension' => '',
         'destination' => [
-            'compression_method' => ZipArchive::CM_DEFAULT,
+            // Défensif : ZipArchive::CM_DEFAULT vaut 0, mais la classe peut être absente
+            // si l'extension PHP zip n'est pas chargée. On évite le crash au boot.
+            'compression_method' => defined('ZipArchive::CM_DEFAULT') ? ZipArchive::CM_DEFAULT : 0,
             'compression_level'  => 9,
             'filename_prefix'    => '',
             'disks'              => [env('BACKUP_DESTINATION_DISK', 'local')],

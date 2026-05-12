@@ -3,7 +3,6 @@
 namespace App\Livewire\Client\Project;
 
 use App\Models\Project;
-use App\Models\ProjectInfo;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -16,11 +15,17 @@ class ProjectInfoForm extends Component
     public int $section = 1;
     public int $totalSections = 6;
 
+    /*
+     * IMPORTANT — toutes les propriétés mappées à des colonnes nullable() en BDD
+     * sont déclarées nullable ici aussi, sinon mount() plante quand le ProjectInfo
+     * vient d'être créé vide (toutes ses colonnes valent null).
+     */
+
     // Section 1 : Coordonnées du site
-    public string $display_address = '';
-    public string $display_phone = '';
-    public string $display_email = '';
-    public string $form_email = '';
+    public ?string $display_address = null;
+    public ?string $display_phone = null;
+    public ?string $display_email = null;
+    public ?string $form_email = null;
     public ?array $opening_hours = null;
 
     // Section 2 : Activité
@@ -73,10 +78,43 @@ class ProjectInfoForm extends Component
         $this->project = $project;
 
         $info = $project->info ?? $project->info()->create([]);
+
         foreach ($info->getAttributes() as $key => $value) {
-            if (property_exists($this, $key)) {
-                $this->$key = $info->$key;
+            if (! property_exists($this, $key)) {
+                continue;
             }
+
+            // Lecture défensive : si la propriété est typée non-nullable et que
+            // la BDD renvoie null, on coerce vers une valeur safe par type.
+            if ($value === null) {
+                $reflection = new \ReflectionProperty($this, $key);
+                $type = $reflection->getType();
+
+                if ($type instanceof \ReflectionNamedType && ! $type->allowsNull()) {
+                    $value = match ($type->getName()) {
+                        'string' => '',
+                        'bool'   => false,
+                        'int'    => 0,
+                        'array'  => [],
+                        default  => null,
+                    };
+                    if ($value === null) {
+                        continue; // type non géré, on ne touche pas
+                    }
+                }
+            }
+
+            // Pour les colonnes booléennes en MySQL retournées comme 0/1
+            if (in_array($key, ['has_existing_site', 'owns_domain', 'has_google_maps'], true)) {
+                $value = $value === null ? null : (bool) $value;
+            }
+
+            // Date castée par Eloquent en Carbon — on veut une string Y-m-d pour <input type="date">
+            if ($key === 'business_started_on' && $value instanceof \DateTimeInterface) {
+                $value = $value->format('Y-m-d');
+            }
+
+            $this->$key = $value;
         }
     }
 
